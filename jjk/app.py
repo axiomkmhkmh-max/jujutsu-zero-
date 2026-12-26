@@ -1,5 +1,6 @@
 import asyncio, os
 from aiogram import Bot, Dispatcher, F, Router
+from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import Command, CommandObject, CommandStart
 from aiogram.types import CallbackQuery, Message
 from . import bot as base
@@ -46,7 +47,10 @@ def view(uid, page):
     return head, base.kb([(t["inv"], "m:inv"), (t["shop"], "m:shop")], [(t["dg"], "m:dg")], back)
 
 async def edit(c, content):
-    await c.message.edit_text(content[0], reply_markup=content[1], parse_mode="HTML")
+    try:
+        await c.message.edit_text(content[0], reply_markup=content[1], parse_mode="HTML")
+    except TelegramBadRequest:
+        pass  # unchanged or too old to edit
     await c.answer()
 
 @router.callback_query(F.data.startswith("m:"))
