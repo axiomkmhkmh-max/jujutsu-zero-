@@ -1,6 +1,6 @@
 {
   "deploy": {
-    "startCommand": "python -m jjk.app",
+    "startCommand": "python -m jjk.main",
     "restartPolicyType": "ON_FAILURE"
   }
 }
