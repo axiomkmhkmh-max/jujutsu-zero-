@@ -1,8 +1,8 @@
-"""Entry point: everything in main.py plus the online features."""
+"""Entry point: app.py plus the online features."""
 import asyncio, html
 from aiogram import F, Router
 from aiogram.types import CallbackQuery
-from . import app, main, content, bot as base
+from . import app, content, bot as base
 from .core import GameError
 from .online import BOSS_HP, Game4
 from .stage2 import CLANS

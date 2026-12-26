@@ -3,6 +3,7 @@ from aiogram import Bot, Dispatcher, F
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import CommandStart
 from aiogram.types import CallbackQuery, InlineKeyboardButton as B, InlineKeyboardMarkup, Message
+from .combat import DOMAIN_COST
 from .core import ENEMIES, TECHNIQUES, Game, GameError
 
 TXT = {
@@ -10,12 +11,14 @@ TXT = {
    fight="⚔️ مبارزه", lang="🌐 English", attack="👊 حمله", guard="🛡 دفاع", retreat="🏃 فرار", xp="تجربه {xp} | برد {wins}",
    warn="⚠️ دشمن ضربه سنگین آماده می‌کند!", won="🏆 پیروز شدی", lost="💀 شکست خوردی", fled="فرار کردی",
    flash="⚡ Black Flash!", hit="ضربه: {d} | آسیب: {t}", stale="این دکمه قدیمی است", cooldown="تکنیک هنوز آماده نیست",
-   energy="انرژی کافی نیست", unconfirmed="اول شخصیت را تأیید کن"),
+   energy="انرژی کافی نیست", unconfirmed="اول شخصیت را تأیید کن",
+   used="در هر مبارزه فقط یک بار", bleed="خون‌ریزی", burn="سوختگی", domain="دامنه", expand="گسترش دامنه"),
  "en": dict(tech="Technique", stats="HP {hp} | CE {ce} | ATK {atk} | DEF {df}", reroll="🎲 Reroll ({n})", ok="✅ Confirm",
    fight="⚔️ Fight", lang="🌐 فارسی", attack="👊 Attack", guard="🛡 Guard", retreat="🏃 Retreat", xp="XP {xp} | Wins {wins}",
    warn="⚠️ The enemy is winding up a heavy hit!", won="🏆 Victory", lost="💀 Defeat", fled="You retreated",
    flash="⚡ Black Flash!", hit="Dealt: {d} | Taken: {t}", stale="This button is out of date",
-   cooldown="Technique is on cooldown", energy="Not enough energy", unconfirmed="Confirm your character first"),
+   cooldown="Technique is on cooldown", energy="Not enough energy", unconfirmed="Confirm your character first",
+   used="Only once per battle", bleed="Bleed", burn="Burn", domain="Domain", expand="Domain Expansion"),
 }
 game: Game
 dp = Dispatcher()
@@ -46,8 +49,15 @@ def battle_view(p, b, note=""):
     key = f"a:{b['id']}:{b['turn']}:"
     tech = TECHNIQUES[p["technique"]]
     label = f"✨ {tech[p['lang'] == 'fa']} ({tech[4]})" + (f" ⏳{b['cd']}" if b["cd"] else "")
-    return text, kb([(s["attack"], key + "attack"), (label, key + "tech")],
-                    [(s["guard"], key + "guard"), (s["retreat"], key + "retreat")])
+    x = game.effects(b["id"])
+    active = [f"{s[k]}: {x[k]}" for k in ("bleed", "burn", "domain") if x[k]]
+    if active:
+        text += "\n" + " | ".join(active)
+    rows = [[(s["attack"], key + "attack"), (label, key + "tech")],
+            [(s["guard"], key + "guard"), (s["retreat"], key + "retreat")]]
+    if not x["used"]:
+        rows.append([(f"🌌 {s['expand']} ({DOMAIN_COST})", key + "domain")])
+    return text, kb(*rows)
 
 @dp.message(CommandStart(), F.chat.type == "private")
 async def start(m: Message):
