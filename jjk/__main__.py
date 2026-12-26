@@ -4,7 +4,9 @@ from aiogram import F, Router
 from aiogram.types import CallbackQuery
 from . import app, run, bot as base
 from .core import GameError
-from .market import RECIPES, Game5
+from .market import RECIPES
+from . import pack1, war
+from .warcore import Game6
 from .stage2 import ITEMS
 
 T = {"fa": dict(home="💠 بازار و رویداد", ev="🎪 رویداد", mk="🛒 بازار", sell="📤 عرضه", cr="⚒ ساخت", claim="🎁 دریافت",
@@ -69,5 +71,6 @@ async def economy(c: CallbackQuery):
 
 app.view = view
 app.router.include_router(router)
-app.Game2 = Game5
+app.router.include_router(war.router)
+app.Game2 = Game6
 asyncio.run(app.main())
