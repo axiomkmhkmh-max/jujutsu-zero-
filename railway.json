@@ -1,0 +1,6 @@
+{
+  "deploy": {
+    "startCommand": "python -m jjk.bot",
+    "restartPolicyType": "ON_FAILURE"
+  }
+}
