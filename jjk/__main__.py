@@ -5,7 +5,7 @@ from aiogram.types import CallbackQuery
 from . import app, run, bot as base
 from .core import GameError
 from .market import RECIPES
-from . import pack1, war
+from . import pack1, war, ui4
 from .warcore import Game6
 from .stage2 import ITEMS
 
@@ -73,4 +73,5 @@ app.view = view
 app.router.include_router(router)
 app.router.include_router(war.router)
 app.Game2 = Game6
+ui4.install()
 asyncio.run(app.main())
