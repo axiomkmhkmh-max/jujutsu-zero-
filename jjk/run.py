@@ -7,21 +7,13 @@ from .core import GameError
 from .online import BOSS_HP, Game4
 from .stage2 import CLANS
 
-T = {"fa": dict(online="🌍 آنلاین", boss="👹 حمله به باس", duel="⚔️ دوئل", top="🏆 رتبه‌بندی", hp="جان باس",
+T = {"fa": dict(boss="👹 حمله به باس", duel="⚔️ دوئل", top="🏆 رتبه‌بندی", hp="جان باس",
                 wait="هنوز زمان انتظار تمام نشده", alone="حریفی وجود ندارد", won="بردی", lost="باختی",
                 dmg="آسیب شما", dead="باس شکست خورد و پاداش پخش شد"),
-     "en": dict(online="🌍 Online", boss="👹 Hit boss", duel="⚔️ Duel", top="🏆 Rankings", hp="Boss HP",
+     "en": dict(boss="👹 Hit boss", duel="⚔️ Duel", top="🏆 Rankings", hp="Boss HP",
                 wait="Still on cooldown", alone="No opponent yet", won="You won", lost="You lost",
                 dmg="Your damage", dead="The boss fell and rewards were paid")}
 router = Router()
-plain_view = app.view
-
-def view(uid, page):
-    text, markup = plain_view(uid, page)
-    if page == "menu":
-        t = T[base.game.player(uid)["lang"]]
-        markup.inline_keyboard.insert(-1, base.kb([(t["online"], "o:home")]).inline_keyboard[0])
-    return text, markup
 
 @router.callback_query(F.data.startswith("o:"))
 async def online(c: CallbackQuery):
@@ -47,7 +39,6 @@ async def online(c: CallbackQuery):
     await app.edit(c, (text, base.kb([(t["boss"], "o:boss"), (t["duel"], "o:duel")],
                                      [(t["top"], "o:top")], [(base.TXT[p["lang"]]["fight"], "fight"), ("👤", "me")])))
 
-app.view = view
 app.router.include_router(router)
 app.Game2 = Game4
 

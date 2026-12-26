@@ -8,10 +8,10 @@ from .core import GameError
 from .stage2 import CLANS, DUNGEONS, ITEMS, Game2
 
 ADMINS = {int(x) for x in os.getenv("ADMIN_IDS", "").split(",") if x.strip().isdigit()}
-T = {"fa": dict(menu="📜 منو", inv="🎒 کوله", shop="🏪 فروشگاه", dg="🏯 سیاه‌چال", back="🔙 بازگشت", clan="خاندان",
+T = {"fa": dict(menu="📜 منو", inv="🎒 کوله", shop="🏪 فروشگاه", dg="🏯 سیاه‌چال", back="🔙 بازگشت", online="🌍 آنلاین", home="💠 بازار و رویداد", clan="خاندان",
                 coins="سکه", equip="پوشیدن", sell="فروش", empty="کوله خالی است", coinsx="سکه کافی نیست",
                 busy="اول مبارزه فعلی را تمام کن", name="نام باید ۲ تا ۲۴ نویسه باشد: /name نام"),
-     "en": dict(menu="📜 Menu", inv="🎒 Inventory", shop="🏪 Shop", dg="🏯 Dungeons", back="🔙 Back", clan="Clan",
+     "en": dict(menu="📜 Menu", inv="🎒 Inventory", shop="🏪 Shop", dg="🏯 Dungeons", back="🔙 Back", online="🌍 Online", home="💠 Market & events", clan="Clan",
                 coins="Coins", equip="Equip", sell="Sell", empty="Inventory is empty", coinsx="Not enough coins",
                 busy="Finish your current battle first", name="Name needs 2-24 characters: /name Name")}
 base_profile = base.profile
@@ -44,7 +44,8 @@ def view(uid, page):
         return head, base.kb(*rows, back)
     if page == "dg":
         return t["dg"], base.kb(*[[(v[fa], f"m:go:{k}")] for k, v in DUNGEONS.items()], back)
-    return head, base.kb([(t["inv"], "m:inv"), (t["shop"], "m:shop")], [(t["dg"], "m:dg")], back)
+    return head, base.kb([(t["inv"], "m:inv"), (t["shop"], "m:shop")], [(t["dg"], "m:dg")],
+                         [(t["online"], "o:home")], [(t["home"], "e:home")], back)
 
 async def edit(c, content):
     try:

@@ -9,21 +9,13 @@ from . import pack1, war, ui4
 from .warcore import Game6
 from .stage2 import ITEMS
 
-T = {"fa": dict(home="💠 بازار و رویداد", ev="🎪 رویداد", mk="🛒 بازار", sell="📤 عرضه", cr="⚒ ساخت", claim="🎁 دریافت",
+T = {"fa": dict(ev="🎪 رویداد", mk="🛒 بازار", sell="📤 عرضه", cr="⚒ ساخت", claim="🎁 دریافت",
                 wins="برد", damage="آسیب به باس", done="دریافت شد", coins="سکه کافی نیست",
                 materials="مواد کافی نیست", progress="هدف هنوز کامل نشده"),
-     "en": dict(home="💠 Market & events", ev="🎪 Event", mk="🛒 Market", sell="📤 List item", cr="⚒ Craft",
+     "en": dict(ev="🎪 Event", mk="🛒 Market", sell="📤 List item", cr="⚒ Craft",
                 claim="🎁 Claim", wins="Wins", damage="Boss damage", done="Claimed", coins="Not enough coins",
                 materials="Not enough materials", progress="Goal not reached yet")}
 router = Router()
-plain_view = app.view
-
-def view(uid, page):
-    text, markup = plain_view(uid, page)
-    if page == "menu":
-        t = T[base.game.player(uid)["lang"]]
-        markup.inline_keyboard.insert(-1, base.kb([(t["home"], "e:home")]).inline_keyboard[0])
-    return text, markup
 
 def screen(uid, page):
     g, p = base.game, base.game.player(uid)
@@ -69,7 +61,6 @@ async def economy(c: CallbackQuery):
         return await c.answer(T[p["lang"]].get(str(e)) or base.TXT[p["lang"]][str(e)], show_alert=True)
     await app.edit(c, content)
 
-app.view = view
 app.router.include_router(router)
 app.router.include_router(war.router)
 app.Game2 = Game6
