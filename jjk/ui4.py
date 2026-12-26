@@ -3,10 +3,9 @@ from aiogram.filters import Command, CommandObject
 from aiogram.types import CallbackQuery, Message
 from . import app, bot as base
 from .core import GameError
-from .upgrades import Game7, paginate
+from .upgrades import Game7
 
 router = Router()
-pages = {}
 
 async def block_banned(handler, event, data):
     user = event.from_user
@@ -19,7 +18,7 @@ async def turn_page(c: CallbackQuery):
     _, page, number = c.data.split(":")
     if page == "noop" or not base.game.player(c.from_user.id):
         return await c.answer()
-    pages[c.from_user.id, page] = int(number)
+    app.pages[c.from_user.id, page] = int(number)
     await app.edit(c, app.view(c.from_user.id, page))
 
 def reroll_view(uid):
@@ -63,26 +62,6 @@ async def admin_player(m: Message, command: CommandObject):
     await m.answer(f"{uid}: {info}{' ⛔' if g.is_banned(uid) else ''}")
 
 def install():
-    plain_view, plain_profile = app.view, base.profile
-
-    def view(uid, page):
-        text, markup = plain_view(uid, page)
-        if page in ("inv", "shop"):
-            *rows, back = markup.inline_keyboard
-            shown, i, total = paginate(rows, pages.get((uid, page), 0))
-            if total > 1:
-                shown += base.kb([("◀️", f"p:{page}:{i - 1}"), (f"{i + 1}/{total}", "p:noop:0"),
-                                  ("▶️", f"p:{page}:{i + 1}")]).inline_keyboard
-            markup.inline_keyboard = shown + [back]
-        return text, markup
-
-    def profile(p):
-        text, markup = plain_profile(p)
-        if p["heaven"]:
-            text += "\n⛓ " + ("محدودیت آسمانی" if p["lang"] == "fa" else "Heavenly Restriction")
-        return text, markup
-
-    app.view, base.profile = view, profile
     app.router.message.outer_middleware(block_banned)
     app.router.callback_query.outer_middleware(block_banned)
     app.router.include_router(router)

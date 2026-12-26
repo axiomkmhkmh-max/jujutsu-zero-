@@ -6,6 +6,7 @@ from aiogram.types import CallbackQuery, Message
 from . import bot as base
 from .core import GameError
 from .stage2 import CLANS, DUNGEONS, ITEMS, Game2
+from .upgrades import paginate
 
 ADMINS = {int(x) for x in os.getenv("ADMIN_IDS", "").split(",") if x.strip().isdigit()}
 T = {"fa": dict(menu="📜 منو", inv="🎒 کوله", shop="🏪 فروشگاه", dg="🏯 سیاه‌چال", back="🔙 بازگشت", online="🌍 آنلاین", home="💠 بازار و رویداد", clan="خاندان",
@@ -15,11 +16,20 @@ T = {"fa": dict(menu="📜 منو", inv="🎒 کوله", shop="🏪 فروشگا
                 coins="Coins", equip="Equip", sell="Sell", empty="Inventory is empty", coinsx="Not enough coins",
                 busy="Finish your current battle first", name="Name needs 2-24 characters: /name Name")}
 base_profile = base.profile
+pages = {}  # (user_id, page name) -> current page number
+
+def paged(uid, page, rows):
+    shown, i, total = paginate(rows, pages.get((uid, page), 0))
+    if total > 1:
+        shown = shown + [[("◀️", f"p:{page}:{i - 1}"), (f"{i + 1}/{total}", "p:noop:0"), ("▶️", f"p:{page}:{i + 1}")]]
+    return shown
 
 def profile(p):
     text, markup = base_profile(p)
     t, fa = T[p["lang"]], p["lang"] == "fa"
     text += f"\n{t['clan']}: {CLANS[p['clan']][fa]} | {t['coins']}: {p['coins']}"
+    if p.get("heaven"):
+        text += "\n⛓ " + ("محدودیت آسمانی" if fa else "Heavenly Restriction")
     markup.inline_keyboard.append(base.kb([(t["menu"], "m:menu")]).inline_keyboard[0])
     return text, markup
 
@@ -37,11 +47,11 @@ def view(uid, page):
             mark = "✅ " if r["equipped"] else ""
             rows.append([(f"{mark}{ITEMS[k][fa]} ×{r['qty']} | {t['equip']}", f"m:eq:{k}"),
                          (f"{t['sell']} {ITEMS[k][3] // 2}", f"m:sell:{k}:{r['qty']}")])
-        return (head if owned else t["empty"]), base.kb(*rows, back)
+        return (head if owned else t["empty"]), base.kb(*paged(uid, page, rows), back)
     if page == "shop":
         rows = [[(f"{v[fa]} - {v[3]} ({' '.join(f'+{n} {s}' for s, n in v[4].items())})",
                   f"m:buy:{k}:{g._qty(uid, k)}")] for k, v in ITEMS.items() if g.enabled(k)]
-        return head, base.kb(*rows, back)
+        return head, base.kb(*paged(uid, page, rows), back)
     if page == "dg":
         return t["dg"], base.kb(*[[(v[fa], f"m:go:{k}")] for k, v in DUNGEONS.items()], back)
     return head, base.kb([(t["inv"], "m:inv"), (t["shop"], "m:shop")], [(t["dg"], "m:dg")],
