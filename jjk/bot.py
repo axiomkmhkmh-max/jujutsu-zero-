@@ -23,8 +23,16 @@ TXT = {
 game: Game
 dp = Dispatcher()
 
+def style(text, data):
+    """Telegram button colour: success=green, danger=red, primary=blue."""
+    if text.startswith("🔴") or data.startswith(("m:sell:", "e:list:", "o:boss")) or data.endswith((":attack", ":retreat")):
+        return "danger"
+    if text.startswith("🟢") or data in ("ok", "fight") or data.startswith(("m:buy:", "m:eq:", "e:claim", "e:make:", "w:claim", "r:")):
+        return "success"
+    return "primary"
+
 def kb(*rows):
-    return InlineKeyboardMarkup(inline_keyboard=[[B(text=t, callback_data=d) for t, d in r] for r in rows])
+    return InlineKeyboardMarkup(inline_keyboard=[[B(text=t, callback_data=d, style=style(t, d)) for t, d in r] for r in rows])
 
 def profile(p):
     s = TXT[p["lang"]]
