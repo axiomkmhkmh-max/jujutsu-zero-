@@ -1,9 +1,10 @@
-"""Shared world boss, asynchronous PvP and rankings."""
+"""Shared world boss, asynchronous PvP, rankings and the weekly clan war."""
 import time
 from .combat import Game3
 from .core import GameError
 
 BOSS_HP, BOSS_POOL, BOSS_WAIT, DUEL_WAIT = 2000, 600, 600, 300
+WEEK, PRIZE = 7 * 86400, 200
 
 class Game4(Game3):
     def __init__(self, path="jjk.db", rng=None, clock=time.time):
@@ -14,6 +15,9 @@ class Game4(Game3):
         CREATE TABLE IF NOT EXISTS hits(boss_id INTEGER, user_id INTEGER, damage INTEGER, at REAL,
           PRIMARY KEY(boss_id,user_id));
         CREATE TABLE IF NOT EXISTS pvp(user_id INTEGER PRIMARY KEY, rating INTEGER DEFAULT 1000, at REAL DEFAULT 0);
+        CREATE TABLE IF NOT EXISTS war(week INTEGER, user_id INTEGER, clan TEXT, points INTEGER,
+          PRIMARY KEY(week,user_id));
+        CREATE TABLE IF NOT EXISTS war_claims(week INTEGER, user_id INTEGER, PRIMARY KEY(week,user_id));
         """)
 
     def _ready(self, uid):
@@ -41,6 +45,7 @@ class Game4(Game3):
             if damage == b["hp"]:  # this hit killed it: pay everyone once, by share
                 for row in db.execute("SELECT * FROM hits WHERE boss_id=?", (b["id"],)).fetchall():
                     self._coins(row["user_id"], max(10, BOSS_POOL * row["damage"] // BOSS_HP))
+        self._score(uid, max(1, damage // 10))
         return damage, damage == b["hp"]
 
     def rating(self, uid):
@@ -67,6 +72,8 @@ class Game4(Game3):
             step = 15 if won else -15
             db.execute("UPDATE pvp SET rating=rating+?, at=? WHERE user_id=?", (step, now, uid))
             db.execute("UPDATE pvp SET rating=rating-? WHERE user_id=?", (step, foe["user_id"]))
+        if won:
+            self._score(uid, 10)
         return won, foe["name"]
 
     def top(self):
@@ -76,3 +83,29 @@ class Game4(Game3):
     def clan_top(self):
         return self.db.execute("SELECT clan, SUM(damage) total FROM hits JOIN extras USING(user_id) "
                                "WHERE clan!='none' GROUP BY clan ORDER BY total DESC").fetchall()
+
+    def week(self):
+        return int(self.clock() // WEEK)
+
+    def _score(self, uid, points):
+        clan = self.player(uid)["clan"]
+        if clan != "none":
+            self.db.execute("INSERT INTO war VALUES(?,?,?,?) ON CONFLICT(week,user_id) "
+                            "DO UPDATE SET points=points+excluded.points", (self.week(), uid, clan, points))
+
+    def standings(self, week):
+        return self.db.execute("SELECT clan, SUM(points) total FROM war WHERE week=? GROUP BY clan "
+                               "ORDER BY total DESC", (week,)).fetchall()
+
+    def claim_war(self, uid):
+        """One prize per contributor of last week's winning clan."""
+        with self.tx() as db:
+            week = self.week() - 1
+            top = self.standings(week)
+            row = db.execute("SELECT clan FROM war WHERE week=? AND user_id=?", (week, uid)).fetchone()
+            if not top or not row or row["clan"] != top[0]["clan"]:
+                return False
+            if not db.execute("INSERT OR IGNORE INTO war_claims VALUES(?,?)", (week, uid)).rowcount:
+                return False
+            self._coins(uid, PRIZE)
+        return True

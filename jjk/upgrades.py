@@ -1,6 +1,6 @@
 """Heavenly Restriction, earned rerolls, bans, pagination (no Telegram imports)."""
 from .core import GameError
-from .warcore import Game6
+from .market import Game5
 
 HEAVEN_CHANCE, WINS_PER_REROLL, PAGE = 0.05, 10, 6
 
@@ -9,7 +9,7 @@ def paginate(rows, page):
     page %= pages
     return rows[page * PAGE:(page + 1) * PAGE], page, pages
 
-class Game7(Game6):
+class Game7(Game5):
     def __init__(self, path="jjk.db", *args, **kwargs):
         super().__init__(path, *args, **kwargs)
         self.db.executescript("""

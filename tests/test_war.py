@@ -1,12 +1,12 @@
 import unittest
 from jjk import pack1
 from jjk.content import validate
-from jjk.warcore import PRIZE, WEEK, Game6
+from jjk.online import PRIZE, WEEK, Game4
 
 class WarTest(unittest.TestCase):
     def test_prize_once_after_week_ends(self):
         now = [10]
-        g = Game6(":memory:", clock=lambda: now[0])
+        g = Game4(":memory:", clock=lambda: now[0])
         g.register(1, "a")
         g.confirm(1)
         g.db.execute("UPDATE extras SET clan='gojo' WHERE user_id=1")

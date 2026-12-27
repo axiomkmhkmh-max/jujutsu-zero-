@@ -2,7 +2,7 @@
 from aiogram import Router
 from aiogram.filters import Command
 from aiogram.types import CallbackQuery, Message
-from .warcore import PRIZE, Game6
+from .online import PRIZE
 from .stage2 import CLANS
 from . import bot as base
 
