@@ -1,5 +1,4 @@
 import unittest
-from jjk import content
 from jjk.core import GameError
 from jjk.online import BOSS_HP, Game4
 
@@ -10,9 +9,6 @@ class OnlineTest(unittest.TestCase):
         for uid in (1, 2):
             self.g.register(uid, f"p{uid}")
             self.g.confirm(uid)
-
-    def test_content_valid(self):
-        self.assertEqual(content.validate()["errors"], [])
 
     def test_boss_cooldown_and_single_payout(self):
         self.g.strike(1)

@@ -1,6 +1,20 @@
 # JUJUTSU: ZERO
 
-Railway: set BOT_TOKEN and ADMIN_IDS (comma separated), attach a volume (mount /data), keep 1 replica.
-Run: python -m jjk
+ربات نقش‌آفرینی جوجوتسو کایزن برای تلگرام، با پنل‌بندی به سبک SENKA و قابل بازی در گروه.
 
-Tests: python -m unittest discover -s tests -t .
+## محتوا
+۲۰۰۰ آیتم · ۷۰ نفرین · ۹۹ جادوگر · ۹۳ جادو · ۵۳۱ دانجن · ۵۲۰ ایونت
+
+نام‌ها در `jjk/canon.py` هستند؛ برای افزودن، فقط به **آخر** هر لیست سطر اضافه کنید تا کلید آیتم‌های موجود عوض نشود.
+
+## راه‌اندازی
+- Railway: متغیرهای `BOT_TOKEN` و `ADMIN_IDS` (آیدی مالک، با ویرگول)؛ Volume روی `/data`؛ فقط ۱ نمونه.
+- **برای بازی در گروه:** در @BotFather دستور `/setprivacy` را روی **Disable** بگذارید (یا ربات را ادمین گروه کنید)،
+  وگرنه ربات کلمه‌هایی مثل «پنل» را در گروه نمی‌بیند. بعد از تغییر، ربات را یک بار از گروه حذف و دوباره اضافه کنید.
+
+## ساختار کد
+`canon` داده‌ها · `catalog` ساخت محتوا · `rpg` منطق بازی · `screens` پنل‌ها · `screens_admin` پنل ادمین ·
+`router` دکمه و کلمه · `app` تنها فایل متصل به تلگرام.
+
+## تست
+`python -m unittest discover -s tests -t .`

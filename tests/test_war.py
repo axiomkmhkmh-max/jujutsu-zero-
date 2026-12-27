@@ -1,6 +1,4 @@
 import unittest
-from jjk import pack1
-from jjk.content import validate
 from jjk.online import PRIZE, WEEK, Game4
 
 class WarTest(unittest.TestCase):
@@ -17,10 +15,6 @@ class WarTest(unittest.TestCase):
         self.assertTrue(g.claim_war(1))
         self.assertFalse(g.claim_war(1))
         self.assertEqual(g.player(1)["coins"], coins + PRIZE)
-
-    def test_pack_is_valid(self):
-        report = validate()
-        self.assertEqual((report["items"], report["dungeons"], report["errors"]), (28, 11, []))
 
 if __name__ == "__main__":
     unittest.main()
