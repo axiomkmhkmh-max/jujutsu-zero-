@@ -1,6 +1,7 @@
 """Summoning screen for registration."""
 import asyncio
 from aiogram import F, Router
+from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import CommandStart
 from aiogram.types import CallbackQuery, Message
 from . import app, bot as base
@@ -8,9 +9,9 @@ from .core import TECHNIQUES, GameError
 from .gacha import RELICS, SPIRITS, TECH_ODDS, TIERS, Game8
 
 router = Router()
-DELAY = 0.8  # seconds between reveal steps
+DELAY = 2.5  # seconds the wheel spins before it is removed
 
-def card(p, shown=3):
+def card(p):
     fa = p["lang"] == "fa"
     def line(icon, title, name, tier):
         t = TIERS[tier]
@@ -21,9 +22,8 @@ def card(p, shown=3):
                                     ("🗡", "ابزار نفرینی" if fa else "Cursed relic", RELICS, p["relic"])):
         if key:
             lines.append(line(icon, title, table[key][fa], key) + f" • {TIERS[key][3]}%")
-    hidden = "❔ ..."
     head = "⛩ <b>آیین بیداری</b>" if fa else "⛩ <b>Awakening ritual</b>"
-    return "\n\n".join([head] + lines[:shown] + [hidden] * max(0, len(lines) - shown))
+    return "\n\n".join([head] + lines)
 
 def screen(p):
     text, markup = base.profile(p)
@@ -31,19 +31,23 @@ def screen(p):
     markup.inline_keyboard.append(base.kb([(odds, "g:odds")]).inline_keyboard[0])
     return text, markup
 
-async def reveal(message, p):
-    for shown in range(3):
-        await message.edit_text(card(p, shown), parse_mode="HTML")
-        await asyncio.sleep(DELAY)
-    text, markup = screen(p)
-    await message.edit_text(text, reply_markup=markup, parse_mode="HTML")
+async def spin(message):
+    """Telegram animates the slot-machine dice itself; wait for it, then remove it."""
+    wheel = await message.answer_dice(emoji="🎰")
+    await asyncio.sleep(DELAY)
+    try:
+        await wheel.delete()
+    except TelegramBadRequest:
+        pass
 
 @router.message(CommandStart(), F.chat.type == "private")
 async def start(m: Message):
     p = base.game.register(m.from_user.id, m.from_user.first_name)
     if p["confirmed"]:
         return await base.start(m)
-    await reveal(await m.answer("⛩ ..."), p)
+    await spin(m)
+    text, markup = screen(p)
+    await m.answer(text, reply_markup=markup, parse_mode="HTML")
 
 @router.callback_query(F.data.startswith("rr:"))
 async def reroll(c: CallbackQuery):
@@ -56,7 +60,10 @@ async def reroll(c: CallbackQuery):
     except GameError as e:
         return await c.answer(base.TXT[p["lang"]][str(e)], show_alert=True)
     await c.answer()
-    await reveal(c.message, base.game.player(uid))
+    await c.message.edit_text("⛩ ...")  # hides the old buttons while the wheel spins
+    await spin(c.message)
+    text, markup = screen(base.game.player(uid))
+    await c.message.edit_text(text, reply_markup=markup, parse_mode="HTML")
 
 @router.callback_query(F.data == "g:odds")
 async def odds(c: CallbackQuery):
