@@ -2,7 +2,7 @@
 Every action checks the level again when pressed and when the typed answer arrives."""
 import time
 
-from . import panel
+from . import notify, panel
 from .core import GameError
 from .rpg import SETTINGS
 from .stage2 import DUNGEONS, ITEMS
@@ -280,7 +280,17 @@ def new_boss(ctx, arg):
 @admin("adc", 60)
 def broadcast(ctx, arg):
     return Out(head(ctx, "همگانی", "Broadcast") + "پیام به همه بازیکنان یا همه گروه‌ها.",
-               [[btn("✍️ نوشتن پیام", "adin", "bcast.0")], back(ctx)])
+               [[btn("✍️ نوشتن پیام", "adin", "bcast.0")], [btn("🔄 ارسال دوباره پیام آپدیت", "adun")], back(ctx)])
+
+
+@admin("adun", 60)
+def resend_notice(ctx, arg):
+    notify.setup(ctx.game)
+    notify.forget(ctx.game)
+    alog(ctx, "resend update notice")
+    out = Out("📣 پیام آپدیت دوباره برای همه فرستاده می‌شود.", [back(ctx, "adc")])
+    out.notify = True
+    return out
 
 
 @admin("adcs", 60)
