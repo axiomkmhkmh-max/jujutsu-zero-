@@ -9,7 +9,7 @@ from aiogram import Bot, Dispatcher, F, Router
 from aiogram.exceptions import TelegramBadRequest, TelegramRetryAfter
 from aiogram.types import BotCommand, CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
-from . import catalog, panel, router as logic, screens_admin
+from . import catalog, notify, panel, router as logic, screens_admin
 from .rpg import Game9
 from .ui import Ctx, make_cb, style
 
@@ -17,6 +17,7 @@ log = logging.getLogger("jjk")
 router = Router()
 game: Game9 = None
 _log_queue, _log_task, _last = [], None, {}
+_notify_task = None
 
 
 def ids(*names):
@@ -49,6 +50,34 @@ async def send_all(bot, messages):
     for chat_id, text in messages:
         await deliver(bot, chat_id, text)
         await asyncio.sleep(0.06)
+
+
+async def send_update_notice(bot):
+    ver, sent = notify.code_version(), 0
+    while batch := notify.pending(game, ver):
+        for uid, lang in batch:
+            button = InlineKeyboardButton(text=notify.BUTTON[lang], callback_data=make_cb("home", "", uid), style="success")
+            keyboard = InlineKeyboardMarkup(inline_keyboard=[[button]])
+            for _ in range(3):
+                try:
+                    await bot.send_message(uid, notify.TEXT[lang], reply_markup=keyboard, parse_mode="HTML")
+                    sent += 1
+                    break
+                except TelegramRetryAfter as e:
+                    await asyncio.sleep(e.retry_after + 1)
+                except Exception as e:  # blocked the bot, deleted account, ...
+                    log.info("update notice to %s failed: %s", uid, e)
+                    break
+            notify.mark(game, uid, ver)
+            await asyncio.sleep(0.07)  # about 14 messages a second, under Telegram's limit
+    log.info("update notice %s: %s sent", ver, sent)
+
+
+def start_update_notice(bot):
+    """One sender at a time; the reference keeps the task alive."""
+    global _notify_task
+    if _notify_task is None or _notify_task.done():
+        _notify_task = asyncio.create_task(send_update_notice(bot))
 
 
 async def flush_log(bot):
@@ -116,6 +145,8 @@ async def on_message(m: Message):
             pass
     if out.text:
         await m.reply(out.text, reply_markup=markup(out, m.from_user.id), parse_mode="HTML")
+    if getattr(out, "notify", False):
+        start_update_notice(m.bot)
     if out.send:
         asyncio.create_task(send_all(m.bot, out.send))
 
@@ -141,6 +172,8 @@ async def on_callback(c: CallbackQuery):
         except TelegramBadRequest:
             pass  # unchanged or too old to edit
     await c.answer(out.alert, show_alert=bool(out.alert))
+    if getattr(out, "notify", False):
+        start_update_notice(c.bot)
     if out.send:
         asyncio.create_task(send_all(c.bot, out.send))
 
@@ -154,6 +187,7 @@ async def main():
     data_dir = os.getenv("RAILWAY_VOLUME_MOUNT_PATH", ".")
     game = Game9(os.getenv("DB_PATH") or os.path.join(data_dir, "jjk.db"))
     panel.setup(game)
+    notify.setup(game)
     screens_admin.OWNERS.update(ids("OWNER_ID", "ADMIN_IDS"))
     log.info("content: %s", catalog.summary())
     bot = Bot(token)
@@ -162,4 +196,6 @@ async def main():
         ("market", "بازار"), ("dungeon", "دانجن"), ("daily", "جایزه روزانه"), ("help", "راهنما"))])
     dp = Dispatcher()
     dp.include_router(router)
+    if os.getenv("NOTIFY_UPDATES", "1") != "0":
+        start_update_notice(bot)
     await dp.start_polling(bot)
