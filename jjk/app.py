@@ -1,136 +1,201 @@
-import asyncio, os
+"""The only file that talks to Telegram."""
+import asyncio
+import html
+import logging
+import os
+import time
+
 from aiogram import Bot, Dispatcher, F, Router
-from aiogram.exceptions import TelegramBadRequest
-from aiogram.filters import Command, CommandObject, CommandStart
-from aiogram.types import CallbackQuery, Message
-from . import bot as base
-from .core import GameError
-from .stage2 import CLANS, DUNGEONS, ITEMS, Game2
-from .upgrades import paginate
+from aiogram.exceptions import TelegramBadRequest, TelegramRetryAfter
+from aiogram.types import BotCommand, CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
-ADMINS = {int(x) for x in os.getenv("ADMIN_IDS", "").split(",") if x.strip().isdigit()}
-T = {"fa": dict(menu="📜 منو", inv="🎒 کوله", shop="🏪 فروشگاه", dg="🏯 سیاه‌چال", back="🔙 بازگشت", online="🌍 آنلاین", home="💠 بازار و رویداد", clan="خاندان",
-                coins="سکه", equip="پوشیدن", sell="فروش", empty="کوله خالی است", coinsx="سکه کافی نیست",
-                busy="اول مبارزه فعلی را تمام کن", name="نام باید ۲ تا ۲۴ نویسه باشد: /name نام"),
-     "en": dict(menu="📜 Menu", inv="🎒 Inventory", shop="🏪 Shop", dg="🏯 Dungeons", back="🔙 Back", online="🌍 Online", home="💠 Market & events", clan="Clan",
-                coins="Coins", equip="Equip", sell="Sell", empty="Inventory is empty", coinsx="Not enough coins",
-                busy="Finish your current battle first", name="Name needs 2-24 characters: /name Name")}
-base_profile = base.profile
-pages = {}  # (user_id, page name) -> current page number
+from . import catalog, notify, panel, router as logic, screens_admin
+from .rpg import Game9
+from .ui import Ctx, make_cb, style
 
-def paged(uid, page, rows):
-    shown, i, total = paginate(rows, pages.get((uid, page), 0))
-    if total > 1:
-        shown = shown + [[("◀️", f"p:{page}:{i - 1}"), (f"{i + 1}/{total}", "p:noop:0"), ("▶️", f"p:{page}:{i + 1}")]]
-    return shown
-
-def profile(p):
-    text, markup = base_profile(p)
-    t, fa = T[p["lang"]], p["lang"] == "fa"
-    text += f"\n{t['clan']}: {CLANS[p['clan']][fa]} | {t['coins']}: {p['coins']}"
-    if p.get("heaven"):
-        text += "\n⛓ " + ("محدودیت آسمانی" if fa else "Heavenly Restriction")
-    markup.inline_keyboard.append(base.kb([(t["menu"], "m:menu")]).inline_keyboard[0])
-    return text, markup
-
-base.profile = profile
+log = logging.getLogger("jjk")
 router = Router()
+game: Game9 = None
+_log_queue, _log_task, _last = [], None, {}
+_notify_task = None
 
-def view(uid, page):
-    g = base.game
-    p = g.player(uid)
-    t, fa, back = T[p["lang"]], p["lang"] == "fa", [(T[p["lang"]]["back"], "me")]
-    head = f"{t['coins']}: {p['coins']}"
-    if page == "inv":
-        rows, owned = [], g.owned(uid)
-        for k, r in owned.items():
-            mark = "✅ " if r["equipped"] else ""
-            rows.append([(f"{mark}{ITEMS[k][fa]} ×{r['qty']} | {t['equip']}", f"m:eq:{k}"),
-                         (f"{t['sell']} {ITEMS[k][3] // 2}", f"m:sell:{k}:{r['qty']}")])
-        return (head if owned else t["empty"]), base.kb(*paged(uid, page, rows), back)
-    if page == "shop":
-        rows = [[(f"{v[fa]} - {v[3]} ({' '.join(f'+{n} {s}' for s, n in v[4].items())})",
-                  f"m:buy:{k}:{g._qty(uid, k)}")] for k, v in ITEMS.items() if g.enabled(k)]
-        return head, base.kb(*paged(uid, page, rows), back)
-    if page == "dg":
-        return t["dg"], base.kb(*[[(v[fa], f"m:go:{k}")] for k, v in DUNGEONS.items()], back)
-    return head, base.kb([(t["inv"], "m:inv"), (t["shop"], "m:shop")], [(t["dg"], "m:dg")],
-                         [(t["online"], "o:home")], [(t["home"], "e:home")], back)
 
-async def edit(c, content):
+def ids(*names):
+    return {int(x) for n in names for x in os.getenv(n, "").split(",") if x.strip().isdigit()}
+
+
+def markup(out, owner):
+    rows = []
+    for row in out.rows or []:
+        line = []
+        for label, code, arg, public in row:
+            kw = {"style": style(code)} if style(code) else {}
+            line.append(InlineKeyboardButton(text=label, callback_data=make_cb(code, arg, 0 if public else owner), **kw))
+        if line:
+            rows.append(line)
+    return InlineKeyboardMarkup(inline_keyboard=rows) if rows else None
+
+
+async def deliver(bot, chat_id, text):
     try:
-        await c.message.edit_text(content[0], reply_markup=content[1], parse_mode="HTML")
-    except TelegramBadRequest:
-        pass  # unchanged or too old to edit
-    await c.answer()
+        await bot.send_message(chat_id, text, parse_mode="HTML")
+    except TelegramRetryAfter as e:
+        await asyncio.sleep(e.retry_after)
+        await deliver(bot, chat_id, text)
+    except Exception as e:  # blocked bot, left group, ...
+        log.info("could not send to %s: %s", chat_id, e)
 
-@router.callback_query(F.data.startswith("m:"))
-async def menu(c: CallbackQuery):
-    g, uid = base.game, c.from_user.id
-    p = g.player(uid)
-    if not p:
-        return await c.answer("/start")
-    _, page, *args = c.data.split(":")
+
+async def send_all(bot, messages):
+    for chat_id, text in messages:
+        await deliver(bot, chat_id, text)
+        await asyncio.sleep(0.06)
+
+
+async def send_update_notice(bot):
+    ver, sent = notify.code_version(), 0
+    while batch := notify.pending(game, ver):
+        for uid, lang in batch:
+            button = InlineKeyboardButton(text=notify.BUTTON[lang], callback_data=make_cb("home", "", uid), style="success")
+            keyboard = InlineKeyboardMarkup(inline_keyboard=[[button]])
+            for _ in range(3):
+                try:
+                    await bot.send_message(uid, notify.TEXT[lang], reply_markup=keyboard, parse_mode="HTML")
+                    sent += 1
+                    break
+                except TelegramRetryAfter as e:
+                    await asyncio.sleep(e.retry_after + 1)
+                except Exception as e:  # blocked the bot, deleted account, ...
+                    log.info("update notice to %s failed: %s", uid, e)
+                    break
+            notify.mark(game, uid, ver)
+            await asyncio.sleep(0.07)  # about 14 messages a second, under Telegram's limit
+    log.info("update notice %s: %s sent", ver, sent)
+
+
+def start_update_notice(bot):
+    """One sender at a time; the reference keeps the task alive."""
+    global _notify_task
+    if _notify_task is None or _notify_task.done():
+        _notify_task = asyncio.create_task(send_update_notice(bot))
+
+
+async def flush_log(bot):
+    while _log_queue:
+        await asyncio.sleep(4)
+        batch = []
+        while _log_queue and sum(map(len, batch)) + len(_log_queue[0]) < 3500:
+            batch.append(_log_queue.pop(0))
+        chat = panel.log_channel(game)
+        if chat and batch:
+            await deliver(bot, chat, "\n".join(batch))
+
+
+def activity(bot, user, what):
+    global _log_task
+    panel.touch(game, user.id)
+    game.touch(user.id, user.username)
+    if panel.log_channel(game) and len(_log_queue) < 2000:
+        _log_queue.append(html.escape(f"👤 {user.first_name[:32]} ({user.id}) {what[:120]}"))
+        if _log_task is None or _log_task.done():
+            _log_task = asyncio.create_task(flush_log(bot))
+
+
+def context(user, chat, message=None):
+    reply = None
+    other = getattr(getattr(message, "reply_to_message", None), "from_user", None)
+    if other and not other.is_bot:
+        reply = (other.id, other.first_name)
+    return Ctx(game, user.id, user.first_name, chat.id, chat.type == "private", reply, chat.title or "", user.username)
+
+
+@router.message(F.forward_origin, F.chat.type == "private")
+async def set_log_channel(m: Message):
+    origin = m.forward_origin
+    if screens_admin.level(game, m.from_user.id) < 80 or origin.type != "channel":
+        return
     try:
-        if page == "go":
-            b = g.enter(uid, args[0])
-            return await edit(c, base.battle_view(g.player(uid), b))
-        if page == "eq":
-            g.equip(uid, args[0]); page = "inv"
-        elif page in ("buy", "sell"):
-            getattr(g, page)(uid, args[0], int(args[1]))
-            page = "shop" if page == "buy" else "inv"
-    except GameError as e:
-        key = "coinsx" if str(e) == "coins" else str(e)
-        return await c.answer(T[p["lang"]].get(key) or base.TXT[p["lang"]][key], show_alert=True)
-    await edit(c, view(uid, page))
+        await m.bot.send_message(origin.chat.id, "✅ این کانال برای لاگ تنظیم شد")
+    except Exception:
+        return await m.answer("اول ربات را در کانال ادمین کن")
+    panel.set_log_channel(game, m.from_user.id, origin.chat.id)
+    await m.answer("✅ کانال لاگ تنظیم شد")
 
-@router.message(Command("name"), F.chat.type == "private")
-async def name(m: Message, command: CommandObject):
-    try:
-        base.game.rename(m.from_user.id, command.args or "")
-    except GameError:
-        p = base.game.player(m.from_user.id)
-        return await m.answer(T[p["lang"] if p else "fa"]["name"])
-    await base.start(m)
 
-def admin_view():
-    g = base.game
-    count = g.db.execute("SELECT COUNT(*) FROM players").fetchone()[0]
-    rows = [[(f"{'🟢' if g.enabled(k) else '🔴'} {v[1]}", f"adm:{k}")] for k, v in ITEMS.items()]
-    return f"بازیکنان: {count}\n/give USER_ID AMOUNT", base.kb(*rows)
+@router.message(F.text)
+async def on_message(m: Message):
+    if not m.from_user or m.from_user.is_bot:
+        return
+    ctx = context(m.from_user, m.chat, m)
+    if m.text.startswith("/") and "@" in m.text.split()[0]:  # /x@other_bot is not ours
+        if m.text.split()[0].split("@")[1].lower() != (await m.bot.me()).username.lower():
+            return
+    if m.text.strip().lower() in ("/id", "آیدی"):
+        return await m.reply(f"<code>{m.from_user.id}</code>", parse_mode="HTML")
+    out = logic.on_text(ctx, m.text)
+    if out is None:
+        return
+    activity(m.bot, m.from_user, m.text)
+    if out.dice:
+        try:
+            wheel = await m.answer_dice(emoji="🎰")
+            await asyncio.sleep(2.5)
+            await wheel.delete()
+        except TelegramBadRequest:
+            pass
+    if out.text:
+        await m.reply(out.text, reply_markup=markup(out, m.from_user.id), parse_mode="HTML")
+    if getattr(out, "notify", False):
+        start_update_notice(m.bot)
+    if out.send:
+        asyncio.create_task(send_all(m.bot, out.send))
 
-@router.message(Command("admin"), F.from_user.id.in_(ADMINS), F.chat.type == "private")
-async def admin(m: Message):
-    text, markup = admin_view()
-    await m.answer(text, reply_markup=markup)
 
-@router.callback_query(F.data.startswith("adm:"), F.from_user.id.in_(ADMINS))
-async def admin_toggle(c: CallbackQuery):
-    base.game.toggle_item(c.from_user.id, c.data[4:])
-    await edit(c, admin_view())
+@router.callback_query()
+async def on_callback(c: CallbackQuery):
+    if not c.message:
+        return await c.answer()
+    now = time.monotonic()
+    if now - _last.get(c.from_user.id, 0) < 0.3:
+        return await c.answer("⏳")
+    _last[c.from_user.id] = now
+    ctx = context(c.from_user, c.message.chat)
+    out = logic.on_button(ctx, c.data)
+    activity(c.bot, c.from_user, f"🔘 {(c.data or '').rsplit(':', 2)[0]}")
+    if out.text:
+        keyboard = markup(out, c.from_user.id)
+        try:
+            if out.new:
+                await c.message.answer(out.text, reply_markup=keyboard, parse_mode="HTML")
+            else:
+                await c.message.edit_text(out.text, reply_markup=keyboard, parse_mode="HTML")
+        except TelegramBadRequest:
+            pass  # unchanged or too old to edit
+    await c.answer(out.alert, show_alert=bool(out.alert))
+    if getattr(out, "notify", False):
+        start_update_notice(c.bot)
+    if out.send:
+        asyncio.create_task(send_all(c.bot, out.send))
 
-@router.message(Command("give"), F.from_user.id.in_(ADMINS), F.chat.type == "private")
-async def give(m: Message, command: CommandObject):
-    try:
-        uid, amount = map(int, (command.args or "").split())
-        base.game.grant(m.from_user.id, uid, amount)
-    except (ValueError, GameError):
-        return await m.answer("/give USER_ID AMOUNT")
-    await m.answer("✅")
 
 async def main():
+    global game
+    logging.basicConfig(level=logging.INFO)
     token = os.getenv("BOT_TOKEN")
     if not token:
         raise SystemExit("BOT_TOKEN is not set")
     data_dir = os.getenv("RAILWAY_VOLUME_MOUNT_PATH", ".")
-    base.game = Game2(os.getenv("DB_PATH") or os.path.join(data_dir, "jjk.db"))
-    fallback = Router()
-    fallback.message.register(base.start, CommandStart(), F.chat.type == "private")
-    fallback.callback_query.register(base.on_button)
+    game = Game9(os.getenv("DB_PATH") or os.path.join(data_dir, "jjk.db"))
+    panel.setup(game)
+    notify.setup(game)
+    screens_admin.OWNERS.update(ids("OWNER_ID", "ADMIN_IDS"))
+    log.info("content: %s", catalog.summary())
+    bot = Bot(token)
+    await bot.set_my_commands([BotCommand(command=c, description=d) for c, d in (
+        ("panel", "پنل اصلی"), ("explore", "گشت"), ("battle", "نبرد"), ("profile", "پروفایل"), ("bag", "کوله"),
+        ("market", "بازار"), ("dungeon", "دانجن"), ("daily", "جایزه روزانه"), ("help", "راهنما"))])
     dp = Dispatcher()
-    dp.include_routers(router, fallback)
-    await dp.start_polling(Bot(token))
-
-if __name__ == "__main__":
-    asyncio.run(main())
+    dp.include_router(router)
+    if os.getenv("NOTIFY_UPDATES", "1") != "0":
+        start_update_notice(bot)
+    await dp.start_polling(bot)
