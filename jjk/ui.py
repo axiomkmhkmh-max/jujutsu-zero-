@@ -62,7 +62,7 @@ def esc(value):
 
 
 def head(ctx, fa, en):
-    return f"🟣 <b>JUJUTSU: ZERO</b> | <b>{ctx.t(fa, en)}</b>\n{SEP}\n"
+    return f"🤞 <b>𝖩𝖴𝖩𝖴𝖳𝖲𝖴 𝖹𝖤𝖱𝖮</b> | <b>{ctx.t(fa, en)}</b>\n{SEP}\n"
 
 
 def btn(label, code, arg="", public=False):
