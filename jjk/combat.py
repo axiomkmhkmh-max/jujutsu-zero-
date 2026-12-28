@@ -1,9 +1,10 @@
 """Turn resolution with Domain Expansion and status effects."""
 from .core import ENEMIES, TECHNIQUES, GameError
+from .moves import DOMAIN_COST, TIERS, domain_damage, unlocked
 from .stage2 import Game2
 
 EFFECT = {"blood": "bleed", "speech": "stun", "boogie": "stun", "shadows": "bleed", "shrine": "bleed", "limitless": "stun"}
-DOMAIN_COST, DOMAIN_TURNS, SURE_HIT, DOT = 50, 3, 12, 6
+DOMAIN_TURNS, DOT = 3, 6
 
 class Game3(Game2):
     def __init__(self, path="jjk.db", rng=None):
@@ -23,6 +24,9 @@ class Game3(Game2):
             p, x = self.player(uid), self.effects(battle_id)
             _, _, _, power, cost, cooldown = TECHNIQUES[p["technique"]]
             ce, cd, dealt, flash, stun = b["ce"], max(0, b["cd"] - 1), 0, False, False
+            heal, shield = 0, False
+            level = p["level"] if "level" in p.keys() else 1
+            burst, sure_hit = domain_damage(power, p["atk"])
             if action == "attack":
                 flash = self.rng.random() < 0.05
                 dealt = int((p["atk"] + self.rng.randint(0, 4)) * (2.5 if flash else 1))
@@ -38,12 +42,35 @@ class Game3(Game2):
                         x["bleed"] = 3
                     else:
                         stun = not x["immune"]  # no stun two turns in a row
+            elif action[:1] == "m" and action[1:].isdigit():
+                moves = dict(unlocked(p["technique"], level, EFFECT[p["technique"]]))
+                if int(action[1:]) not in moves:
+                    raise GameError("level")
+                _, _, tier, effect, _ = moves[int(action[1:])]
+                price, factor, wait = TIERS[tier]
+                if tier > 1 and b["cd"] > 0:
+                    raise GameError("cooldown")
+                if ce < price:
+                    raise GameError("energy")
+                if effect in ("shield", "heal"):
+                    factor /= 2
+                ce, cd = ce - price, max(cd, wait)
+                dealt = int(power * factor) + p["atk"] // 2 + self.rng.randint(0, 6)
+                if effect == "bleed":
+                    x["bleed"] = 3
+                elif effect == "stun":
+                    stun = not x["immune"]
+                elif effect == "shield":
+                    shield = True
+                elif effect == "heal":
+                    heal = p["hp"] // 4
             elif action == "domain":
                 if x["used"]:
                     raise GameError("used")
                 if ce < DOMAIN_COST:
                     raise GameError("energy")
                 ce, x["used"], x["domain"] = ce - DOMAIN_COST, 1, DOMAIN_TURNS
+                dealt, stun = burst, True
             elif action == "guard":
                 ce = min(p["ce"], ce + 15)
                 x["burn"] = 0  # guarding puts the fire out
@@ -55,7 +82,7 @@ class Game3(Game2):
                 status = "fled"
             else:
                 if x["domain"]:
-                    dealt, x["domain"] = dealt + SURE_HIT, x["domain"] - 1
+                    dealt, x["domain"] = dealt + sure_hit, x["domain"] - 1
                 if x["bleed"]:
                     dealt, x["bleed"] = dealt + DOT, x["bleed"] - 1
                 ehp = max(0, ehp - dealt)
@@ -67,13 +94,15 @@ class Game3(Game2):
                         heavy = turn % 3 == 0
                         if heavy:
                             taken *= 2
-                        if action == "guard":
+                        if action == "guard" or shield:
                             taken //= 3
                         elif heavy and b["enemy"].startswith("d_"):
                             x["burn"] = 3  # starts ticking next turn
                     if x["burn"] and x["burn"] < 3:
                         taken += DOT
                     x["burn"] = max(0, x["burn"] - 1)
+                    if heal:
+                        hp = min(p["hp"], hp + heal)
                     hp = max(0, hp - taken)
                     if hp == 0:
                         status = "lost"

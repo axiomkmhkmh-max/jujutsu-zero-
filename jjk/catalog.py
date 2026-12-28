@@ -12,8 +12,8 @@ from .stage2 import DUNGEONS, ITEMS
 
 TOTAL_ITEMS, TOTAL_DUNGEONS, TOTAL_EVENTS = 2000, 520, 520
 # rarity 0..4
-RARITY = [("Common", "معمولی", "⚪️"), ("Rare", "کمیاب", "🔵"), ("Epic", "حماسی", "🟣"),
-          ("Legendary", "افسانه‌ای", "🟡"), ("Special Grade", "درجه ویژه", "🔴")]
+RARITY = [("Common", "معمولی", "▫️"), ("Rare", "کمیاب", "🔷"), ("Epic", "حماسی", "🔮"),
+          ("Legendary", "افسانه‌ای", "👑"), ("Special Grade", "درجه ویژه", "☠️")]
 PRICE = [120, 350, 900, 2400, 6000]
 GRADE = [("Grade 4", "درجه ۴"), ("Grade 3", "درجه ۳"), ("Grade 2", "درجه ۲"), ("Grade 1", "درجه ۱"),
          ("Special Grade", "درجه ویژه")]

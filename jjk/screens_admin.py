@@ -59,7 +59,7 @@ def hub(ctx, arg):
         rows.append([btn("🎁 هدیه و کدها", "adg")])
     rows.append(nav(ctx))
     text = (head(ctx, "پنل ادمین", "Admin") + f"<i>{ROLE_FA.get(lvl, lvl)} ({lvl})</i>\n\n"
-            f"👥 بازیکنان: {total} | تأییدشده: {confirmed}\n🟢 فعال ۲۴ ساعت: {active}")
+            f"👥 بازیکنان: {total} | تأییدشده: {confirmed}\n📈 فعال ۲۴ ساعت: {active}")
     return Out(text, rows)
 
 
@@ -81,17 +81,17 @@ def user_card(ctx, uid):
     if not p:
         return Out("کاربر پیدا نشد.", [back(ctx, "adu")])
     r = g.row(uid)
-    text = (f"<code>{uid}</code> @{esc(r['username'] or '-')}\n<b>{esc(p['name'])}</b> | سطح {p['level']} | 🪙 {p['coins']}\n"
+    text = (f"<code>{uid}</code> @{esc(r['username'] or '-')}\n<b>{esc(p['name'])}</b> | سطح {p['level']} | 💴 {p['coins']}\n"
             f"برد {p['wins']} | ⚠️ {r['warns']}" + (" | 🚫 مسدود" if g.is_banned(uid) else ""))
     lvl = level(g, ctx.uid)
     rows = []
     if lvl >= 40:
-        rows.append([btn("🟢 رفع مسدودی" if g.is_banned(uid) else "🔴 مسدود", "adban", uid), btn("⚠️ اخطار", "adwarn", uid)])
+        rows.append([btn("✅ رفع مسدودی" if g.is_banned(uid) else "⛔️ مسدود", "adban", uid), btn("⚠️ اخطار", "adwarn", uid)])
     if lvl >= 60:
-        rows.append([btn("🪙 +سکه", "adin", f"coins.{uid}"), btn("🪙 −سکه", "adin", f"take.{uid}")])
+        rows.append([btn("💴 +کوگان", "adin", f"coins.{uid}"), btn("💴 −کوگان", "adin", f"take.{uid}")])
         rows.append([btn("⭐ +تجربه", "adin", f"xp.{uid}"), btn("📦 +آیتم", "adin", f"item.{uid}")])
     if lvl >= 80:
-        rows.append([btn("🔴 ریست شخصیت", "adr", uid)])
+        rows.append([btn("⚠️ ریست شخصیت", "adr", uid)])
     return Out(text, rows + [back(ctx, "adu")])
 
 
@@ -130,7 +130,7 @@ def warn(ctx, uid):
 
 @admin("adr", 80)
 def reset_ask(ctx, uid):
-    return Out(f"شخصیت {uid} برای همیشه پاک شود؟", [[btn("🔴 بله، پاک کن", "adrr", uid), btn("خیر", "adv", uid)]])
+    return Out(f"شخصیت {uid} برای همیشه پاک شود؟", [[btn("⚠️ بله، پاک کن", "adrr", uid), btn("خیر", "adv", uid)]])
 
 
 @admin("adrr", 80)
@@ -141,10 +141,10 @@ def reset(ctx, uid):
     return Out("✅ پاک شد", [back(ctx, "adu")])
 
 
-PROMPTS = {"find": (20, "نام، @یوزرنیم یا آیدی عددی را بفرست:"), "coins": (60, "چند سکه اضافه شود؟"),
-           "take": (60, "چند سکه کم شود؟"), "xp": (60, "چقدر تجربه؟"), "item": (60, "کلید یا نام آیتم (و اختیاری تعداد):"),
+PROMPTS = {"find": (20, "نام، @یوزرنیم یا آیدی عددی را بفرست:"), "coins": (60, "چند کوگان اضافه شود؟"),
+           "take": (60, "چند کوگان کم شود؟"), "xp": (60, "چقدر تجربه؟"), "item": (60, "کلید یا نام آیتم (و اختیاری تعداد):"),
            "bcast": (60, "متن پیام همگانی را بفرست:"), "set": (80, "مقدار جدید (عدد) را بفرست:"),
-           "code": (60, "بفرست: سکه تعداد_استفاده [کلید_آیتم]\nمثلاً: 1000 50"), "addadmin": (100, "بفرست: آیدی نقش (support/moderator/admin/super)"),
+           "code": (60, "بفرست: کوگان تعداد_استفاده [کلید_آیتم]\nمثلاً: 1000 50"), "addadmin": (100, "بفرست: آیدی نقش (support/moderator/admin/super)"),
            "rmadmin": (100, "آیدی ادمین را بفرست:")}
 
 
@@ -244,13 +244,13 @@ def economy(ctx, arg):
     coins = g.db.execute("SELECT COALESCE(SUM(coins),0) FROM extras").fetchone()[0]
     listed = g.db.execute("SELECT COUNT(*) FROM market WHERE status='open'").fetchone()[0]
     rows = [[btn("👤 دادن/گرفتن از بازیکن", "adu")], [btn("📦 روشن/خاموش آیتم‌ها", "adi", "0")]]
-    return Out(head(ctx, "اقتصاد", "Economy") + f"🪙 کل سکه‌ها: {coins}\n🛒 آگهی باز: {listed}\n📦 آیتم‌ها: {len(ITEMS)}", rows + [back(ctx)])
+    return Out(head(ctx, "اقتصاد", "Economy") + f"💴 کل کوگان‌ها: {coins}\n🛒 آگهی باز: {listed}\n📦 آیتم‌ها: {len(ITEMS)}", rows + [back(ctx)])
 
 
 @admin("adi", 60)
 def items(ctx, page):
     off = ctx.game.disabled()
-    rows = [[btn(f"{'🔴' if k in off else '🟢'} {v[1]}", "adit", f"{k}.{page or 0}")] for k, v in ITEMS.items()]
+    rows = [[btn(f"{'⛔️' if k in off else '✅'} {v[1]}", "adit", f"{k}.{page or 0}")] for k, v in ITEMS.items()]
     return Out(head(ctx, "آیتم‌ها", "Items") + "برای خاموش/روشن کردن بزن:", paged(rows, page, "adi") + [back(ctx, "ade")])
 
 
@@ -362,5 +362,5 @@ def maintenance(ctx, arg):
 @admin("adg", 60)
 def gifts(ctx, arg):
     rows = ctx.game.db.execute("SELECT * FROM codes WHERE uses>0 LIMIT 20").fetchall()
-    lines = [f"<code>{r['code']}</code> 🪙{r['coins']} ×{r['uses']}" for r in rows] or ["—"]
+    lines = [f"<code>{r['code']}</code> 💴{r['coins']} ×{r['uses']}" for r in rows] or ["—"]
     return Out(head(ctx, "هدیه و کدها", "Gifts") + "\n".join(lines), [[btn("➕ ساخت کد", "adin", "code.0")], back(ctx)])
