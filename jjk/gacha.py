@@ -3,8 +3,8 @@ from .core import TECHNIQUES
 from .upgrades import Game7
 
 # key: (en, fa, icon, percent)
-TIERS = {"rare": ("Rare", "ریر", "🔵", 60), "epic": ("Epic", "حماسی", "🟣", 25), "legend": ("Legendary", "افسانه‌ای", "🟡", 10),
-         "mythic": ("Mythic", "اساطیری", "🔴", 4), "divine": ("Divine", "الهی", "⚜️", 1)}
+TIERS = {"rare": ("Rare", "ریر", "🔷", 60), "epic": ("Epic", "حماسی", "🔮", 25), "legend": ("Legendary", "افسانه‌ای", "👑", 10),
+         "mythic": ("Mythic", "اساطیری", "☠️", 4), "divine": ("Divine", "الهی", "⚜️", 1)}
 # technique: (tier, percent)
 TECH_ODDS = {"blood": ("rare", 30), "speech": ("rare", 30), "boogie": ("epic", 25), "shadows": ("legend", 10),
              "shrine": ("mythic", 4), "limitless": ("divine", 1)}

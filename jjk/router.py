@@ -119,7 +119,7 @@ def _words(ctx, word, first, rest, text):
         return run(ctx, LOOKUP[word])
     if first in ("کد", "code") and rest:
         coins, item = g.redeem(ctx.uid, rest)
-        return Out(f"🎁 +{coins} 🪙" + (f"\n{screens.iname(ctx, item)}" if item else ""))
+        return Out(f"🎁 +{coins} 💴" + (f"\n{screens.iname(ctx, item)}" if item else ""))
     if first in ("اسم", "name") and rest:
         g.rename(ctx.uid, text.strip().split(" ", 1)[1])
         return screens.profile(ctx, "")
@@ -144,5 +144,5 @@ def _words(ctx, word, first, rest, text):
                 raise GameError("foe")
             g._coins(ctx.uid, -amount)
             g._coins(target, amount * (100 - g.cfg("market_tax")) // 100)
-        return Out(f"✅ {amount} 🪙 → {ctx.reply[1]}")
+        return Out(f"✅ {amount} 💴 → {ctx.reply[1]}")
     return None
